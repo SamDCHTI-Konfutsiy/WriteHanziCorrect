@@ -1,0 +1,23 @@
+{
+  "name": "Hanzi Studio — Chinese Character Practice",
+  "short_name": "Hanzi Studio",
+  "description": "Offline-first Chinese character writing practice: quiz builder, stroke order, analytics, teacher mode.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F5F0",
+  "theme_color": "#191917",
+  "lang": "en",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Practice", "url": "./#/practice", "description": "Start a practice session" },
+    { "name": "Mistake review", "url": "./#/practice/mistakes", "description": "Review missed characters" },
+    { "name": "Quiz Library", "url": "./#/library", "description": "Manage your quizzes" }
+  ]
+}
