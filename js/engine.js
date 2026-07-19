@@ -9,7 +9,7 @@ export const MODES = {
   write:    { name: 'Writing quiz',        icon: '✎', desc: 'Draw each character stroke by stroke with gentle hints.' },
   stroke:   { name: 'Stroke order',        icon: '♒', desc: 'Watch the animation, then trace it at your own speed.' },
   timed:    { name: 'Timed challenge',     icon: '⏱', desc: 'Beat the clock — 30 seconds per character.' },
-  exam:     { name: 'Exam mode',           icon: '🎓', desc: 'No outline, no hints, one attempt. Like the real test.' },
+  exam:     { name: 'Exam mode',           icon: '🎓', desc: 'Write from memory — no outline, no hints, three stroke slips allowed.' },
   mistakes: { name: 'Mistake review',      icon: '↻', desc: 'Practice only the characters you have missed before.' },
   random:   { name: 'Random practice',     icon: '☯', desc: 'A surprise mix drawn from all of your quizzes.' },
   teacher:  { name: 'Teacher presentation', icon: '▣', desc: 'Fullscreen smart-board mode with scoreboard.' },
@@ -81,6 +81,8 @@ export class PracticeSession {
     this.timer = null;
     this.timeLeft = 30;
     this.speed = 1;
+    this.ended = false;
+    this.advancing = false;
     this.render();
     this.loadChar();
   }
@@ -145,19 +147,35 @@ export class PracticeSession {
       width: size, height: size, padding: Math.round(size * 0.08),
       strokeColor: '#191917', radicalColor: '#B7392E',
       outlineColor: '#DDD9CE', drawingColor: '#2F7A63', drawingWidth: 10,
-      charDataLoader, ...opts,
+      charDataLoader,
+      onLoadCharDataError: () => this.charDataFailed(char),
+      ...opts,
     });
     return this.writer;
   }
 
+  /* Stroke data could not be fetched (offline / rare character):
+     skip the character without penalising the student. */
+  charDataFailed(char) {
+    if (this.ended || this.chars[this.i] !== char) return;
+    clearInterval(this.timer);
+    toast(`No stroke data for “${char}” — skipped`, { kind: 'seal' });
+    this.chars.splice(this.i, 1); // shrink the session instead of counting it wrong
+    if (!this.chars.length) return this.finish();
+    this.loadChar();
+  }
+
   loadChar() {
+    if (this.ended) return;
     if (this.i >= this.chars.length) return this.finish();
     const char = this.chars[this.i];
     this.charStart = now();
     this.strokeMiss = 0;
+    this.advancing = false; // re-arm charDone guard for the new character
     this.saveSession();
     this.updateHUD();
     clearInterval(this.timer);
+    this.el('frame').classList.remove('flash-ok', 'flash-bad');
     this.el('meta').textContent = '';
 
     if (this.mode === 'stroke') return this.stageAnimation(char);
@@ -169,7 +187,10 @@ export class PracticeSession {
     const w = this.makeWriter(char, { showOutline: true, strokeAnimationSpeed: this.speed, delayBetweenStrokes: 260 / this.speed });
     this.el('meta').textContent = 'Watch the stroke order, then trace it yourself.';
     let playing = true;
-    const loop = () => w.animateCharacter({ onComplete: () => { if (playing) setTimeout(loop, 900); } });
+    const loop = () => {
+      if (this.ended || this.writer !== w) return; // session ended or moved on
+      w.animateCharacter({ onComplete: () => { if (playing && !this.ended && this.writer === w) setTimeout(loop, 900); } });
+    };
     loop();
     const speedGroup = h('<span class="speed-group"></span>');
     const setSpeed = s => { this.speed = s; playing = false; setTimeout(() => { playing = true; this.stageAnimation(char); }, 50); };
@@ -195,7 +216,7 @@ export class PracticeSession {
     const w = this.makeWriter(char, opts);
     let strokesDone = 0;
     this.el('meta').innerHTML = exam
-      ? 'Exam conditions — no outline, no hints.'
+      ? `Write <b style="font-family:var(--font-hanzi)">${esc(char)}</b> from memory — no outline, no hints.`
       : `Write <b style="font-family:var(--font-hanzi)">${esc(char)}</b> in the grid.`;
 
     if (this.mode === 'timed') {
@@ -227,11 +248,17 @@ export class PracticeSession {
   }
 
   async charDone(char, ok) {
+    if (this.advancing || this.ended) return; // double Skip-click / timer race guard
+    this.advancing = true;
     clearInterval(this.timer);
     const timeMs = now() - this.charStart;
     if (ok) this.correct++; else this.mistakes++;
     this.results.push({ char, ok, strokeMistakes: this.strokeMiss, timeMs });
+    this.el('frame').classList.remove('flash-ok', 'flash-bad');
+    void this.el('frame').offsetWidth;
     this.el('frame').classList.add(ok ? 'flash-ok' : 'flash-bad');
+    this.el('ok').textContent = this.correct;
+    this.el('bad').textContent = this.mistakes;
     await recordChar(char, { correct: ok, strokeMistakes: this.strokeMiss, timeMs });
     this.i++;
     this.saveSession();
@@ -239,6 +266,8 @@ export class PracticeSession {
   }
 
   async finish() {
+    if (this.ended) return;
+    this.ended = true;
     clearInterval(this.timer);
     await recordSession(this);
     const acc = this.chars.length ? Math.round((this.correct / this.chars.length) * 100) : 0;
@@ -271,6 +300,7 @@ export class PracticeSession {
   }
 
   async quit() {
+    this.ended = true;
     clearInterval(this.timer);
     this.writer?.cancelQuiz?.();
     await kv.del('activeSession');
