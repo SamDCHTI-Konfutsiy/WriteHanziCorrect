@@ -104,7 +104,7 @@ function modePicker(view, quiz, wrongSet) {
 
 function start(view, mode, chars, quizId, quizTitle) {
   if (!chars.length) return toast('This quiz has no characters yet', { kind: 'seal' });
-  new PracticeSession(view, { mode, chars, quizId, quizTitle, onExit: () => renderPractice(view) });
+  new PracticeSession(view, { mode, chars, quizId, quizTitle, onExit: () => renderPractice(view, quizId || undefined) });
 }
 
 function startMistakes(view, wrongSet) {
